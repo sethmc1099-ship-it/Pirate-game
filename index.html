@@ -4485,12 +4485,16 @@ varying vec3 vGP;
   }
   var A = { IMG: {} }, td = new TextDecoder();
   Promise.all(PACKS.map(load)).then(function (bufs) {
+    var waits = [];
     bufs.forEach(function (buf) {
       var dv = new DataView(buf), hl = dv.getUint32(4, true), idx = JSON.parse(td.decode(new Uint8Array(buf, 8, hl))), base = 8 + hl;
       idx.forEach(function (e) { var b = new Uint8Array(buf, base + e.o, e.l);
-        if (e.k === 'img') A.IMG[e.n.slice(4)] = URL.createObjectURL(new Blob([b], { type: 'image/webp' }));
+        if (e.k === 'img') waits.push(new Promise(function (res) { // each picture as a data URL (iPhone Safari will not load the game's textures from blob URLs)
+          var fr = new FileReader(), k = e.n.slice(4); fr.onload = function () { A.IMG[k] = fr.result; res(); }; fr.onerror = function () { res(); }; fr.readAsDataURL(new Blob([b], { type: 'image/webp' })); }));
         else A[e.n] = JSON.parse(td.decode(pako.inflate(b))); });
     });
+    return Promise.all(waits);
+  }).then(function () {
     window.__ASSETS = A; window.__game(); var bt = document.getElementById('boot'); bt.parentNode.removeChild(bt);
   }).catch(function (e) { fail(e && e.message ? e.message : 'its files'); });
 })();
